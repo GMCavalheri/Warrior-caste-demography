@@ -180,22 +180,31 @@ def fit_mle(model: Model, rng: np.random.Generator, n_starts: int = 8) -> Optimu
 def profile(
     model: Model, start: FloatArray, coord: int, grid: ArrayLike, maxiter: int = 1500
 ) -> FloatArray:
-    """Profile log-likelihood: at each value of free coordinate ``coord``, maximise the rest."""
+    """Profile log-likelihood: at each value of free coordinate ``coord``, maximise the rest.
+
+    The grid is walked outwards from the point nearest ``start`` in both directions; each
+    point is optimised from two starts (the neighbour's optimum and ``start`` itself), so a
+    poor local optimum at one point does not propagate along the walk.
+    """
     others = [j for j in range(model.dim) if j != coord]
-    out = []
-    x0 = np.asarray(start, dtype=float)[others]
-    for g in np.asarray(grid, dtype=float):
+    g = np.asarray(grid, dtype=float)
+    home = np.asarray(start, dtype=float)[others]
+    out = np.empty(len(g))
+    centre = int(np.argmin(np.abs(g - start[coord])))
+    for direction in (range(centre, len(g)), range(centre, -1, -1)):
+        x0 = home
+        for k in direction:
 
-        def f(x: FloatArray, g: float = g) -> float:
-            z = np.empty(model.dim)
-            z[coord] = g
-            z[others] = x
-            return float(model.log_likelihood(z)[0])
+            def f(x: FloatArray, v: float = float(g[k])) -> float:
+                z = np.empty(model.dim)
+                z[coord] = v
+                z[others] = x
+                return float(model.log_likelihood(z)[0])
 
-        opt = maximise(f, np.array([x0]), maxiter=maxiter)
-        x0 = opt.z
-        out.append(opt.value)
-    return np.asarray(out)
+            opt = maximise(f, np.array([x0, home]), maxiter=maxiter)
+            x0 = opt.z
+            out[k] = opt.value if k != centre or direction.step == 1 else max(out[k], opt.value)
+    return out
 
 
 @dataclass(frozen=True)
