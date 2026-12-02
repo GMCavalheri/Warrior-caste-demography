@@ -1,0 +1,13 @@
+start_bc,end_bc,intensity,period,tier
+500,481,0.2,"Late Archaic: border wars, no great campaign known",assumption
+480,479,1.0,"Persian invasion: Thermopylae, Plataea",assumption on background knowledge
+478,465,0.3,"Pausanias' campaigns, Tegea and Dipaea",assumption on background knowledge
+464,455,1.0,"Third Messenian War (helot revolt after the earthquake)",assumption on background knowledge
+454,446,0.5,"First Peloponnesian War, Tanagra (457 falls in the previous row)",assumption on background knowledge
+445,432,0.1,"Thirty Years' Peace",assumption on background knowledge
+431,404,1.0,"Peloponnesian War",assumption on background knowledge
+403,396,0.4,"Elis, Asia Minor campaigns",assumption on background knowledge
+395,387,1.0,"Corinthian War",assumption on background knowledge
+386,379,0.4,"Mantinea, Olynthus, the Theban acropolis",assumption on background knowledge
+378,362,1.0,"Theban wars: Leuctra, invasions of Laconia, Mantinea",assumption on background knowledge
+361,200,0.3,"Hellenistic Sparta: Agis III (331), Chremonidean war, Cleomenes III",assumption on background knowledge
