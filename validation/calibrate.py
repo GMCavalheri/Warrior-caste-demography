@@ -1,6 +1,7 @@
 """Phase 4: fit the Sparta model to the ancient figures and ask what the data can tell apart.
 
-    uv run python validation/calibrate.py        (about 45 minutes)
+    uv run python validation/calibrate.py          (about an hour)
+    uv run python validation/calibrate.py --quick  (CI smoke run, a few minutes)
 
 1. Four rival hypotheses: MAP, maximum likelihood, AIC/BIC and Monte Carlo evidence.
 2. The full model's posterior (emcee, 32 walkers x 8,000 steps, seeded), its summaries and
@@ -12,6 +13,8 @@
 """
 
 from __future__ import annotations
+
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -25,6 +28,14 @@ import common
 
 SEED = 2026
 N_DRAWS = 400
+QUICK = "--quick" in sys.argv[1:]
+"""CI smoke run: every step at a fraction of the length; writes calibration_quick.md only."""
+
+
+def n(full: int, quick: int) -> int:
+    return quick if QUICK else full
+
+
 LABELS = {
     "n0": "Spartiates 20+ in 500 BC",
     "e0": "life expectancy at birth",
@@ -99,10 +110,10 @@ def main() -> None:
     rows, maps = [], {}
     for name in C.HYPOTHESES:
         model = C.Model.of(name, obs)
-        m = C.fit_map(model, rng, n_starts=4)
-        mle = C.fit_mle(model, rng, n_starts=4)
-        logz, se = C.log_evidence(model, 20_000, rng)
-        k, n = model.dim, len(obs)
+        m = C.fit_map(model, rng, n_starts=n(4, 1))
+        mle = C.fit_mle(model, rng, n_starts=n(4, 1))
+        logz, se = C.log_evidence(model, n(20_000, 1_000), rng)
+        k, n_obs = model.dim, len(obs)
         maps[name] = C.to_params(model.full_u(m.z))
         rows.append(
             [
@@ -110,7 +121,7 @@ def main() -> None:
                 k,
                 round(mle.value, 2),
                 round(2 * k - 2 * mle.value, 1),
-                round(k * np.log(n) - 2 * mle.value, 1),
+                round(k * np.log(n_obs) - 2 * mle.value, 1),
                 round(logz, 2),
                 round(se, 2),
             ]
@@ -149,8 +160,10 @@ def main() -> None:
 
     # 2. full posterior
     full = C.Model.of("full", obs)
-    start = C.fit_map(full, rng, n_starts=4).z
-    post = C.sample(full, start, seed=SEED, n_walkers=32, n_steps=8000, burn=2000, thin=20)
+    start = C.fit_map(full, rng, n_starts=n(4, 1)).z
+    post = C.sample(
+        full, start, seed=SEED, n_walkers=32, n_steps=n(8000, 300), burn=n(2000, 100), thin=n(20, 5)
+    )
     P = post.params
     prior = C.to_params(
         full.full_u(full.prior_draws(len(post.samples), np.random.default_rng(SEED + 1)))
@@ -171,7 +184,8 @@ def main() -> None:
 
     idx = np.linspace(0, len(post.samples) - 1, N_DRAWS).round().astype(int)
     draws = P.take(idx)
-    common.save_draws(draws.matrix(), S.NAMES)
+    if not QUICK:
+        common.save_draws(draws.matrix(), S.NAMES)
     d = derived(draws)
     r0 = peace_r0(draws)
     rows = [
@@ -294,7 +308,7 @@ def main() -> None:
     ):
         z0 = post.samples[np.argmax(post.log_post)]
         span = {2: 0.6, 3: 2.5, 4: 3.0, 5: 3.0}[coord]
-        grid = np.linspace(z0[coord] - span, z0[coord] + span, 9)
+        grid = np.linspace(z0[coord] - span, z0[coord] + span, n(9, 3))
         prof = C.profile(full, z0, coord, grid, maxiter=800)
         nat = {2: np.exp, 3: np.exp, 4: lambda x: 1 / (1 + np.exp(-x)), 5: np.exp}[coord](grid)
         drop = prof - prof.max()
@@ -329,7 +343,7 @@ def main() -> None:
     )
 
     # 4. which extra datum?
-    sub = post.params.take(np.linspace(0, len(post.samples) - 1, 2000).round().astype(int))
+    sub = post.params.take(np.linspace(0, len(post.samples) - 1, n(2000, 200)).round().astype(int))
     dd = derived(sub)
     r0_sub = peace_r0(sub)
     candidates = [
@@ -366,7 +380,15 @@ def main() -> None:
 
     # 5. prior sensitivity
     wide = C.Model.of("full", obs, prior_scale=2.0)
-    post_w = C.sample(wide, start, seed=SEED + 3, n_walkers=32, n_steps=5000, burn=1500, thin=20)
+    post_w = C.sample(
+        wide,
+        start,
+        seed=SEED + 3,
+        n_walkers=32,
+        n_steps=n(5000, 300),
+        burn=n(1500, 100),
+        thin=n(20, 5),
+    )
     Pw = post_w.params
     dw = derived(Pw.take(np.linspace(0, len(post_w.samples) - 1, N_DRAWS).round().astype(int)))
     rows = [[k, common.interval(getattr(P, k)), common.interval(getattr(Pw, k))] for k in S.NAMES]
@@ -389,7 +411,10 @@ def main() -> None:
     )
 
     common.write_result(
-        "calibration", "Phase 4: fitting Sparta's decline", sections, script="calibrate"
+        "calibration_quick" if QUICK else "calibration",
+        "Phase 4: fitting Sparta's decline" + (" (quick CI run)" if QUICK else ""),
+        sections,
+        script="calibrate",
     )
 
 
